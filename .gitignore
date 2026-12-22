@@ -1,0 +1,21 @@
+# Dependencias y artefactos generados
+node_modules/
+dist/
+.wxt/
+.output/
+*.tsbuildinfo
+
+# Capturas y resultados del E2E
+e2e/shots/
+
+# Logs y temporales
+*.log
+npm-debug.log*
+.vite/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,18 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": [
+    "src/**/*.ts",
+    ".wxt/wxt.d.ts",
+    ".wxt/types/**/*.d.ts",
+    "wxt.config.ts",
+    "vitest.config.ts",
+    "tests/**/*.ts"
+  ]
+}
