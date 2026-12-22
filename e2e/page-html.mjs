@@ -64,6 +64,9 @@ const CSS = `
   .ds-message { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; }
   .ds-think-content { color: #999; font-size: 12px; margin-bottom: 6px; }
   .ds-collapsible-text p, .ds-markdown p { margin: 0; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; margin-top: 14px; }
+  .composer textarea { flex: 1; min-height: 90px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; resize: vertical; }
+  .composer button { padding: 10px 16px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 `;
 
 const APP_SCRIPT = `
@@ -79,6 +82,18 @@ function currentId() {
 function renderSidebar() {
   const active = currentId();
   sidebar.innerHTML = '';
+  const newChat = document.createElement('a');
+  newChat.setAttribute('href', '/');
+  newChat.setAttribute('title', 'New chat');
+  newChat.setAttribute('id', 'new-chat');
+  newChat.textContent = 'New chat';
+  newChat.addEventListener('click', (event) => {
+    event.preventDefault();
+    history.pushState({}, '', '/');
+    renderSidebar();
+    renderChat();
+  });
+  sidebar.append(newChat);
   for (const [id, chat] of Object.entries(CHATS)) {
     const link = document.createElement('a');
     link.setAttribute('href', '/a/chat/s/' + id);
@@ -101,7 +116,10 @@ function renderChat() {
   const chat = CHATS[id];
   transcript.innerHTML = '<div class="ds-virtual-list-items"></div>';
   const list = transcript.firstElementChild;
-  if (!chat) return;
+  if (!chat) {
+    document.title = 'New chat - DeepSeek';
+    return;
+  }
   document.title = chat.title + ' - DeepSeek';
   chat.rows.forEach((row, index) => {
     const holder = document.createElement('div');
@@ -161,6 +179,10 @@ export const DEEPSEEK_HTML = `<!doctype html>
   <main>
     <h1 id="heading" style="font-size:18px;margin:0 0 12px">DeepSeek (synthetic test page)</h1>
     <div id="transcript" class="ds-virtual-list ds-scroll-area"></div>
+    <div class="composer">
+      <textarea id="composer" class="ds-scroll-area" placeholder="Message DeepSeek"></textarea>
+      <button id="send" type="button">Send</button>
+    </div>
   </main>
 </div>
 <script>${APP_SCRIPT}</script>

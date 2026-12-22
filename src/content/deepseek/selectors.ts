@@ -20,6 +20,20 @@
  * - maresin/deepseek-automation-api selector catalogue (reviewed 2026-12-21):
  *   `a[href^="/a/chat/s/"]` chat links.
  *
+ * PHASE 2 ADDITIONS (reviewed 2026-12-22, also NOT live-verified)
+ * ---------------------------------------------------------------
+ * - Composer: `textarea.ds-scroll-area` appears in the voyager DeepSeek
+ *   profile (reviewed 2026-12-21) for the message box. The remaining
+ *   candidates (`textarea[placeholder]`, `[contenteditable="true"]`,
+ *   `textarea`) are generic fallbacks in case DeepSeek swaps the input type;
+ *   `composer.ts` filters out hidden/disabled fields and anything inside the
+ *   sidebar. If the live composer uses different markup, update this file
+ *   first and verify manually in Chrome.
+ * - Message container / new-chat routes: `.ds-virtual-list-items`,
+ *   `.ds-virtual-list.ds-scroll-area` and `main` reuse the already documented
+ *   virtual list. `/` and `/a/chat` (without a session id) are treated as
+ *   new-chat routes.
+ *
  * If DeepSeek changes its DOM, update this file first. `assertDeepSeekPage` and
  * the sidebar/message helpers make failures explicit instead of silently
  * returning empty data.
@@ -27,7 +41,7 @@
 
 import { isValidDateStamp } from '../../lib/slug';
 
-export const SELECTOR_REVIEW_DATE = '2026-12-21';
+export const SELECTOR_REVIEW_DATE = '2026-12-22';
 
 /** DeepSeek web app origin. */
 export const DEEPSEEK_ORIGIN = 'https://chat.deepseek.com';
@@ -36,6 +50,12 @@ export const DEEPSEEK_HOST = 'chat.deepseek.com';
 /** Session routes look like `/a/chat/s/<uuid>` (OpenCLI, 2026-05-06). */
 export const SESSION_PATH_PATTERN = /^\/a\/chat\/s\/([^/?#]+)/i;
 export const ANY_SESSION_URL_PATTERN = /\/a\/chat\/s\/([^/?#]+)/i;
+
+/**
+ * Routes that mean "new chat" (no session id): `/` or `/a/chat` (with optional
+ * trailing slash). Reviewed 2026-12-22 for Phase 2 chat detection.
+ */
+export const NEW_CHAT_PATH_PATTERN = /^\/(?:a\/chat\/?)?$/i;
 
 /**
  * Login/landing routes and form markers. Checked on 2026-12-21 against
@@ -107,6 +127,27 @@ export const SELECTORS = {
     '[data-testid="sidebar-toggle"]',
     '[role="button"][tabindex="0"]',
   ],
+  /**
+   * Message composer candidates, in priority order (reviewed 2026-12-22).
+   * `textarea.ds-scroll-area` comes from the voyager DeepSeek profile; the
+   * rest are generic fallbacks for `<textarea>` and `contenteditable` inputs.
+   * Never add the send button here: InjectContext must NOT send messages.
+   */
+  composerCandidates: [
+    'textarea.ds-scroll-area',
+    'textarea[placeholder]',
+    '[contenteditable="true"][role="textbox"]',
+    'div[contenteditable="true"]',
+    'textarea',
+  ],
+  /** Ancestors that must never be treated as the composer (sidebar/search). */
+  composerExcludedAncestors: 'aside, nav, [role="navigation"], [class*="sidebar"]',
+  /** Containers of the open conversation, used for readiness detection. */
+  chatContainerCandidates: [
+    '.ds-virtual-list-items',
+    '.ds-virtual-list.ds-scroll-area',
+    'main',
+  ],
 } as const;
 
 export interface DeepSeekPageCheck {
@@ -145,6 +186,27 @@ export function extractSessionIdFromHref(href: string): string | undefined {
   const match = ANY_SESSION_URL_PATTERN.exec(href);
   const value = match?.[1]?.trim();
   return value ? value.toLowerCase() : undefined;
+}
+
+/** Extracts the session id from the current pathname (`/a/chat/s/<uuid>`). */
+export function extractSessionIdFromPath(pathname: string): string | undefined {
+  const match = SESSION_PATH_PATTERN.exec(pathname);
+  const value = match?.[1]?.trim();
+  return value ? value.toLowerCase() : undefined;
+}
+
+/** True when the route is `/` or `/a/chat` without a session id. */
+export function isNewChatPath(pathname: string): boolean {
+  return NEW_CHAT_PATH_PATTERN.test(pathname);
+}
+
+/** First mounted conversation container, if any (reviewed 2026-12-22). */
+export function findChatContainer(root: ParentNode = document): HTMLElement | null {
+  for (const selector of SELECTORS.chatContainerCandidates) {
+    const element = root.querySelector<HTMLElement>(selector);
+    if (element) return element;
+  }
+  return null;
 }
 
 /** All anchor chat links currently mounted in the DOM, in DOM order. */

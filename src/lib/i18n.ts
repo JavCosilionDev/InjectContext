@@ -8,7 +8,6 @@ import type { Language } from './types';
 const es = {
   'app.name': 'InjectContext',
   'app.tagline': 'Contexto local para tus chats de DeepSeek',
-  'app.phaseBadge': 'Fase 1 · Solo local',
   'wizard.pageTitle': 'Asistente — InjectContext',
   'wizard.stateError': 'No se pudo leer el estado de la extensión: {detail}',
   'wizard.loading': 'Cargando estado…',
@@ -39,10 +38,11 @@ const es = {
   'step1.bullet2.title': 'Los guarda en la carpeta que elijas',
   'step1.bullet2.desc':
     'Cada chat queda como JSON legible, con su resumen y sus mensajes en orden.',
-  'step1.bullet3.title': 'Deja la extensión lista para el HUD',
+  'step1.bullet3.title': 'Carga contexto desde un HUD flotante',
   'step1.bullet3.desc':
-    'Al terminar, InjectContext queda activa. En la Fase 2 el HUD permitirá elegir un chat guardado y pegar su contexto en una conversación nueva.',
-  'step1.note': 'Esta Fase 1 guarda chats y activa la extensión. El HUD y la inyección llegan en la Fase 2.',
+    'Al terminar, InjectContext queda activa: en DeepSeek aparece un HUD para elegir un chat guardado y pegar su contexto en la conversación actual.',
+  'step1.note':
+    'Al activar la extensión, recarga la pestaña de DeepSeek: el HUD aparecerá abajo a la derecha. Nunca se envían mensajes automáticamente.',
   'step1.start': 'Comenzar',
 
   'step2.title': 'Elige el idioma',
@@ -170,8 +170,8 @@ const es = {
   'step6.activating': 'Activando…',
   'step6.activeNote': 'La extensión ya estaba activa. Al pulsar el botón se actualizan el estado y el icono.',
   'step6.finalizing': 'Extensión activada. Cerrando el asistente…',
-  'step6.phase2':
-    'El HUD flotante y la inyección de contexto llegan en la Fase 2. La extensión queda activa con el icono en verde.',
+  'step6.activeHint':
+    'La extensión queda activa con el icono en verde. Recarga la pestaña de DeepSeek: el HUD aparecerá abajo a la derecha listo para cargar contexto.',
   'step6.error': 'No se pudo activar la extensión: {detail}',
   'step6.backFolder': 'Volver al paso de carpeta',
   'step6.closeHint': 'Si la pestaña no se cierra sola, ciérrala manualmente.',
@@ -184,14 +184,47 @@ const es = {
   'popup.folderNone': 'Sin carpeta conectada',
   'popup.folderDownloads': 'Descargas/InjectContext',
   'popup.folderPermission': 'permiso pendiente',
-  'popup.reconfigure': 'Reconfigurar',
+  'popup.scan': 'Escanear',
   'popup.opening': 'Abriendo…',
   'popup.loading': 'Cargando…',
   'popup.error': 'No se pudo leer el estado: {detail}',
   'popup.openError': 'No se pudo abrir el asistente: {detail}',
   'popup.retry': 'Reintentar',
-  'popup.phaseNote': 'Fase 1 · HUD e inyección en Fase 2',
+  'popup.hud': 'HUD',
+  'popup.hudOn': 'Activo en DeepSeek',
+  'popup.hudOff': 'Inactivo (activa la extensión)',
+  'popup.phaseNote': 'Fase 2 · HUD activo en DeepSeek',
   'popup.chatUnit': 'chats',
+
+  'hud.pill': 'Contexto',
+  'hud.expandAria': 'Expandir el panel de contexto de InjectContext',
+  'hud.closeAria': 'Colapsar el panel de contexto',
+  'hud.title': 'Contexto a cargar',
+  'hud.selectLabel': 'Chat guardado',
+  'hud.selectPlaceholder': 'Elige un chat…',
+  'hud.noChats': 'No hay chats guardados en el registro.',
+  'hud.budget': 'Contexto máximo: {max} · Presupuesto útil: {budget} ({percent}%)',
+  'hud.willLoadAll': 'Se cargará el 100% (≈{tokens})',
+  'hud.willLoadRecent': '⚠ Se cargará el {percent}% más reciente (≈{tokens} de ≈{total})',
+  'hud.calculating': 'Calculando tokens…',
+  'hud.loadButton': 'Cargar en el chat',
+  'hud.loading': 'Cargando…',
+  'hud.loaded': 'Cargado ✓',
+  'hud.openFolder': 'Abrir carpeta',
+  'hud.copy': 'Copiar',
+  'hud.copied': 'Copiado ✓',
+  'hud.copyError': 'No se pudo copiar. Selecciona el texto y pulsa Ctrl+C.',
+  'hud.modalTitle': 'No se pudo insertar el texto',
+  'hud.modalDesc': 'Copia el contexto y pégalo manualmente en el chat:',
+  'hud.modalClose': 'Cerrar',
+  'hud.modalTextAria': 'Contexto para copiar',
+  'hud.errorRead': 'No se pudo leer el chat',
+  'hud.errorRegistry': 'No se pudo leer el registro de chats',
+  'hud.errorInsert': 'No se pudo insertar el texto',
+  'hud.retry': 'Reintentar',
+  'hud.tokenOption': '{title} (≈{tokens} tok)',
+  'hud.tokenPill': '≈{tokens}',
+  'hud.noTokens': '—',
 
   'error.FOLDER_NOT_SELECTED': 'No hay ninguna carpeta conectada.',
   'error.FOLDER_PERMISSION_DENIED': 'Chrome denegó el permiso de escritura de la carpeta.',
@@ -214,6 +247,9 @@ const es = {
   'error.CHAT_NOT_READABLE':
     'No se pudieron leer los mensajes de este chat (puede que DeepSeek haya cambiado su interfaz).',
   'error.CHAT_EMPTY': 'El chat no tiene mensajes legibles.',
+  'error.CHAT_READ_FAILED':
+    'No se pudo leer el chat guardado (puede que falte messages.json o esté dañado).',
+  'error.INSERT_FAILED': 'No se pudo insertar el texto en el chat.',
   'error.NAVIGATION_FAILED': 'No se pudo abrir el chat en DeepSeek.',
   'error.BAD_REQUEST': 'Solicitud no válida.',
   'error.INTERNAL_ERROR': 'Error interno: {detail}',
@@ -255,17 +291,37 @@ Todos los archivos viven en tu equipo. La extensión no envía nada a ningún se
 ## Cómo volver a ejecutar el asistente
 
 1. Abre la extensión InjectContext desde el icono de Chrome.
-2. Pulsa **Reconfigurar**. Se abrirá el asistente en una pestaña nueva.
-3. Conserva la carpeta recordada (o elige otra) y avanza hasta el escaneo.
-4. Selecciona los chats nuevos o actualizados y pulsa **Guardar**.
-5. Activa la extensión. Los chats ya guardados que no selecciones se conservan.
+2. Pulsa **Escanear**. El asistente se abrirá directamente en el paso de escaneo
+   (el idioma, la carpeta y la activación ya están guardados).
+3. Selecciona los chats nuevos o actualizados y pulsa **Guardar**.
+4. Si cambiaste de carpeta o quieres revisar la configuración, usa el stepper
+   para volver a los pasos anteriores.
+5. La extensión queda activa. Los chats ya guardados que no selecciones se
+   conservan.
+
+## Uso del HUD en DeepSeek
+
+Cuando \`settings.json\` tiene \`active: true\`, abre o recarga
+\`https://chat.deepseek.com\`. Abajo a la derecha verás el HUD «Contexto»
+(colapsado por defecto):
+
+1. Pulsa el HUD para expandirlo.
+2. Elige un chat guardado en el desplegable: verás sus tokens estimados y si
+   cabe completo o se truncará.
+3. Pulsa **Cargar en el chat**: el contexto (resumen + mensajes) se pega en el
+   cuadro de texto.
+4. Revisa el texto y pulsa Enviar tú mismo. La extensión nunca envía mensajes.
+
+El presupuesto útil es \`context_max_tokens * (1 - reserve_ratio)\` (44 800
+tokens con los valores por defecto). Si el chat no cabe, se incluyen los
+mensajes más recientes y se añade un aviso de truncado.
 
 ## Privacidad
 
 InjectContext lee únicamente el DOM de \`https://chat.deepseek.com\`, escribe en
 esta carpeta (o en Descargas si se activa el modo alternativo) y no usa APIs
-internas de DeepSeek ni servicios de terceros. El modo activo (HUD e inyección
-de contexto) se implementa en la Fase 2.
+internas de DeepSeek ni servicios de terceros. El HUD solo pega el contexto en
+el cuadro de texto cuando pulsas «Cargar en el chat»; nunca envía mensajes.
 `,
 } as const;
 
@@ -274,7 +330,6 @@ export type MessageKey = keyof typeof es;
 const en: Record<MessageKey, string> = {
   'app.name': 'InjectContext',
   'app.tagline': 'Local context for your DeepSeek chats',
-  'app.phaseBadge': 'Phase 1 · Local only',
   'wizard.pageTitle': 'Wizard — InjectContext',
   'wizard.stateError': 'Could not read the extension state: {detail}',
   'wizard.loading': 'Loading state…',
@@ -305,10 +360,11 @@ const en: Record<MessageKey, string> = {
   'step1.bullet2.title': 'Saves them in a folder you choose',
   'step1.bullet2.desc':
     'Each chat is stored as readable JSON, with its summary and messages in order.',
-  'step1.bullet3.title': 'Gets the extension ready for the HUD',
+  'step1.bullet3.title': 'Loads context from a floating HUD',
   'step1.bullet3.desc':
-    'When you finish, InjectContext is active. In Phase 2 the HUD will let you choose a saved chat and paste its context into a new conversation.',
-  'step1.note': 'This Phase 1 saves chats and activates the extension. The HUD and injection arrive in Phase 2.',
+    'When you finish, InjectContext is active: a HUD appears on DeepSeek to pick a saved chat and paste its context into the current conversation.',
+  'step1.note':
+    'After activating the extension, reload the DeepSeek tab: the HUD will appear in the bottom-right corner. Messages are never sent automatically.',
   'step1.start': 'Get started',
 
   'step2.title': 'Choose your language',
@@ -436,8 +492,8 @@ const en: Record<MessageKey, string> = {
   'step6.activating': 'Activating…',
   'step6.activeNote': 'The extension was already active. Clicking the button refreshes its state and icon.',
   'step6.finalizing': 'Extension activated. Closing the wizard…',
-  'step6.phase2':
-    'The floating HUD and context injection arrive in Phase 2. The extension is now active with a green icon.',
+  'step6.activeHint':
+    'The extension is now active with a green icon. Reload the DeepSeek tab: the HUD will appear in the bottom-right corner ready to load context.',
   'step6.error': 'Could not activate the extension: {detail}',
   'step6.backFolder': 'Back to the folder step',
   'step6.closeHint': 'If the tab does not close by itself, close it manually.',
@@ -450,14 +506,47 @@ const en: Record<MessageKey, string> = {
   'popup.folderNone': 'No folder connected',
   'popup.folderDownloads': 'Downloads/InjectContext',
   'popup.folderPermission': 'permission pending',
-  'popup.reconfigure': 'Reconfigure',
+  'popup.scan': 'Scan',
   'popup.opening': 'Opening…',
   'popup.loading': 'Loading…',
   'popup.error': 'Could not read the state: {detail}',
   'popup.openError': 'Could not open the wizard: {detail}',
   'popup.retry': 'Retry',
-  'popup.phaseNote': 'Phase 1 · HUD and injection in Phase 2',
+  'popup.hud': 'HUD',
+  'popup.hudOn': 'Active on DeepSeek',
+  'popup.hudOff': 'Inactive (activate the extension)',
+  'popup.phaseNote': 'Phase 2 · HUD active on DeepSeek',
   'popup.chatUnit': 'chats',
+
+  'hud.pill': 'Context',
+  'hud.expandAria': 'Expand the InjectContext context panel',
+  'hud.closeAria': 'Collapse the context panel',
+  'hud.title': 'Context to load',
+  'hud.selectLabel': 'Saved chat',
+  'hud.selectPlaceholder': 'Choose a chat…',
+  'hud.noChats': 'There are no saved chats in the registry.',
+  'hud.budget': 'Max context: {max} · Usable budget: {budget} ({percent}%)',
+  'hud.willLoadAll': '100% will be loaded (≈{tokens})',
+  'hud.willLoadRecent': '⚠ Most recent {percent}% will be loaded (≈{tokens} of ≈{total})',
+  'hud.calculating': 'Calculating tokens…',
+  'hud.loadButton': 'Load into chat',
+  'hud.loading': 'Loading…',
+  'hud.loaded': 'Loaded ✓',
+  'hud.openFolder': 'Open folder',
+  'hud.copy': 'Copy',
+  'hud.copied': 'Copied ✓',
+  'hud.copyError': 'Could not copy. Select the text and press Ctrl+C.',
+  'hud.modalTitle': 'Could not insert the text',
+  'hud.modalDesc': 'Copy the context and paste it manually into the chat:',
+  'hud.modalClose': 'Close',
+  'hud.modalTextAria': 'Context to copy',
+  'hud.errorRead': 'Could not read the chat',
+  'hud.errorRegistry': 'Could not read the chat registry',
+  'hud.errorInsert': 'Could not insert the text',
+  'hud.retry': 'Retry',
+  'hud.tokenOption': '{title} (≈{tokens} tok)',
+  'hud.tokenPill': '≈{tokens}',
+  'hud.noTokens': '—',
 
   'error.FOLDER_NOT_SELECTED': 'No folder is connected.',
   'error.FOLDER_PERMISSION_DENIED': 'Chrome denied write permission for the folder.',
@@ -479,6 +568,9 @@ const en: Record<MessageKey, string> = {
   'error.CHAT_NOT_READABLE':
     'Could not read this chat’s messages (DeepSeek may have changed its interface).',
   'error.CHAT_EMPTY': 'The chat has no readable messages.',
+  'error.CHAT_READ_FAILED':
+    'Could not read the saved chat (messages.json may be missing or damaged).',
+  'error.INSERT_FAILED': 'Could not insert the text into the chat.',
   'error.NAVIGATION_FAILED': 'Could not open the chat in DeepSeek.',
   'error.BAD_REQUEST': 'Invalid request.',
   'error.INTERNAL_ERROR': 'Internal error: {detail}',
@@ -519,17 +611,37 @@ Every file lives on your computer. The extension sends nothing to any server.
 ## How to run the wizard again
 
 1. Open the InjectContext extension from the Chrome toolbar.
-2. Click **Reconfigure**. The wizard opens in a new tab.
-3. Keep the remembered folder (or choose another one) and advance to the scan.
-4. Select the new or updated chats and click **Save**.
-5. Activate the extension. Already-saved chats you do not select are preserved.
+2. Click **Scan**. The wizard opens directly at the scan step (language,
+   folder and activation are already saved).
+3. Select the new or updated chats and click **Save**.
+4. If you changed folders or want to review the configuration, use the stepper
+   to go back to the previous steps.
+5. The extension stays active. Already-saved chats you do not select are
+   preserved.
+
+## Using the HUD on DeepSeek
+
+When \`settings.json\` has \`active: true\`, open or reload
+\`https://chat.deepseek.com\`. In the bottom-right corner you will see the
+"Context" HUD (collapsed by default):
+
+1. Click the HUD to expand it.
+2. Pick a saved chat in the dropdown: you will see its estimated tokens and
+   whether it fits completely or will be truncated.
+3. Click **Load into chat**: the context (summary + messages) is pasted into the
+   text box.
+4. Review the text and press Send yourself. The extension never sends messages.
+
+The usable budget is \`context_max_tokens * (1 - reserve_ratio)\` (44,800 tokens
+with the default values). If the chat does not fit, the most recent messages
+are included and a truncation notice is added.
 
 ## Privacy
 
 InjectContext only reads the DOM of \`https://chat.deepseek.com\`, writes to this
 folder (or to Downloads if the alternative mode is enabled) and uses neither
-DeepSeek internal APIs nor third-party services. Active mode (HUD and context
-injection) is implemented in Phase 2.
+DeepSeek internal APIs nor third-party services. The HUD only pastes context
+into the text box when you click "Load into chat"; it never sends messages.
 `,
 };
 

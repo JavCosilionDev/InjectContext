@@ -44,13 +44,15 @@ import {
  * chronological order. This is documented in the development README.
  */
 
-const READ_SCROLL_BUDGET_MS = 22_000;
+const READ_SCROLL_BUDGET_MS = 90_000;
 const PATH_WAIT_MS = 7_000;
 const CONTENT_WAIT_MS = 15_000;
 const CONTENT_CHANGE_TIMEOUT_MS = 3_500;
 const SIDEBAR_REVEAL_TIMEOUT_MS = 7_000;
 const FAST_POLL_MS = 150;
 const SCROLL_SETTLE_MS = 320;
+const SCROLL_STEP_RATIO = 0.8;
+const SCROLL_STEP_DELAY_MS = 150;
 
 interface RawMessage {
   role: 'user' | 'assistant';
@@ -245,18 +247,19 @@ function collectMountedMessages(store: Map<string, RawMessage>): number {
   const perItemIndex = new Map<string, number>();
 
   for (const element of getMessageElements(document)) {
-    const raw = extractRawMessage(element);
-    if (!raw) continue;
-
     const itemKey = getVirtualItemKey(element);
-    let key: string;
+    let key: string | undefined;
     if (itemKey) {
       const index = perItemIndex.get(itemKey) ?? 0;
       perItemIndex.set(itemKey, index + 1);
       key = `${itemKey}:${index}`;
-    } else {
-      key = `${raw.role}:${raw.text}`;
+      // Rows still mounted from a previous scroll step were already extracted;
+      // skipping them avoids walking huge markdown trees on every step.
+      if (store.has(key)) continue;
     }
+    const raw = extractRawMessage(element);
+    if (!raw) continue;
+    if (!key) key = `${raw.role}:${raw.text}`;
     if (!store.has(key)) store.set(key, raw);
   }
   return store.size - before;
@@ -333,10 +336,13 @@ async function readTranscript(): Promise<InternalReadResult> {
       }
 
       stableBottomRounds = 0;
-      const stepSize = Math.max(160, Math.floor(container.clientHeight * 0.7));
+      const stepSize = Math.max(
+        200,
+        Math.floor(container.clientHeight * SCROLL_STEP_RATIO),
+      );
       container.scrollTop = Math.min(container.scrollHeight, container.scrollTop + stepSize);
       container.dispatchEvent(new Event('scroll', { bubbles: true }));
-      await sleep(180);
+      await sleep(SCROLL_STEP_DELAY_MS);
       collectMountedMessages(store);
     }
 

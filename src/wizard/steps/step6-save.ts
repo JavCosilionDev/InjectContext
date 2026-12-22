@@ -105,7 +105,7 @@ export function renderStep6(root: HTMLElement, ctx: WizardContext): void {
   }
 
   root.append(statusHost);
-  root.append(callout('info', tr('step6.phase2')));
+  root.append(callout('info', tr('step6.activeHint')));
 
   root.append(stepFooter(activateButton));
 }

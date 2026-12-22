@@ -10,11 +10,13 @@ import { buildDiskReadme } from '../src/lib/readme';
 import { toDateStamp } from '../src/lib/slug';
 import type { Chat, Registry } from '../src/lib/types';
 import {
+  normalizeMessages,
   parseProfile,
   parseRegistry,
   parseSettings,
   readProfileIfExists,
   readRegistry,
+  readSavedChatMessages,
   readSettings,
   saveChatToDirectory,
   scaffoldFolder,
@@ -423,5 +425,93 @@ describe('profile and settings helpers', () => {
     await expect(readProfileIfExists(dir.asHandle())).rejects.toSatisfy((error: unknown) =>
       isAppErrorWithCode(error, 'FILE_CORRUPT'),
     );
+  });
+});
+
+describe('readSavedChatMessages / normalizeMessages (Phase 2 HUD reads)', () => {
+  it('reads the messages.json written by saveChatToDirectory', async () => {
+    const dir = new MemoryDirectoryHandle('injectcontext-data');
+    await scaffoldFolder(dir.asHandle(), 'es');
+    const saved = await saveChatToDirectory(dir.asHandle(), CHAT_A);
+
+    const messages = await readSavedChatMessages(dir.asHandle(), saved.slug);
+    expect(messages).toEqual(CHAT_A.messages);
+  });
+
+  it('normalizes valid entries and drops malformed ones', () => {
+    expect(
+      normalizeMessages([
+        { role: 'user', text: 'Hola', create_time: 10.9 },
+        { role: 'assistant', text: 'Respuesta', create_time: 20 },
+        { role: 'system', text: 'descartado', create_time: 30 },
+        { role: 'user', text: 42, create_time: 40 },
+        { role: 'user', text: 'sin tiempo' },
+        { role: 'user', text: 'tiempo inválido', create_time: Number.NaN },
+        'texto suelto',
+        null,
+      ]),
+    ).toEqual([
+      { role: 'user', text: 'Hola', create_time: 10 },
+      { role: 'assistant', text: 'Respuesta', create_time: 20 },
+    ]);
+    expect(normalizeMessages('not-an-array')).toEqual([]);
+    expect(normalizeMessages(undefined)).toEqual([]);
+  });
+
+  it('maps missing folder, missing file, corrupt JSON and non-array payloads to CHAT_READ_FAILED', async () => {
+    const dir = new MemoryDirectoryHandle('injectcontext-data');
+    await scaffoldFolder(dir.asHandle(), 'es');
+
+    // Chat folder does not exist.
+    await expect(readSavedChatMessages(dir.asHandle(), 'no-existe')).rejects.toSatisfy(
+      (error: unknown) => isAppErrorWithCode(error, 'CHAT_READ_FAILED'),
+    );
+
+    const chatsDir = dir.dirs.get(DATA_FILES.chatsDir)!;
+    const chatDir = chatsDir.seedDir('2026-12-21_sin-mensajes');
+    // Folder exists but messages.json is missing.
+    await expect(
+      readSavedChatMessages(dir.asHandle(), '2026-12-21_sin-mensajes'),
+    ).rejects.toSatisfy((error: unknown) => isAppErrorWithCode(error, 'CHAT_READ_FAILED'));
+
+    chatDir.seedFile(DATA_FILES.messages, '{ "role": "user", ');
+    await expect(
+      readSavedChatMessages(dir.asHandle(), '2026-12-21_sin-mensajes'),
+    ).rejects.toSatisfy((error: unknown) => isAppErrorWithCode(error, 'CHAT_READ_FAILED'));
+
+    chatDir.seedFile(DATA_FILES.messages, JSON.stringify({ role: 'user', text: 'Hola' }));
+    await expect(
+      readSavedChatMessages(dir.asHandle(), '2026-12-21_sin-mensajes'),
+    ).rejects.toSatisfy((error: unknown) => isAppErrorWithCode(error, 'CHAT_READ_FAILED'));
+  });
+
+  it('maps files without any valid message to CHAT_EMPTY and keeps valid ones', async () => {
+    const dir = new MemoryDirectoryHandle('injectcontext-data');
+    await scaffoldFolder(dir.asHandle(), 'es');
+    const chatDir = dir.dirs.get(DATA_FILES.chatsDir)!.seedDir('2026-12-21_vacio');
+
+    chatDir.seedFile(DATA_FILES.messages, '[]');
+    await expect(readSavedChatMessages(dir.asHandle(), '2026-12-21_vacio')).rejects.toSatisfy(
+      (error: unknown) => isAppErrorWithCode(error, 'CHAT_EMPTY'),
+    );
+
+    chatDir.seedFile(
+      DATA_FILES.messages,
+      JSON.stringify([{ role: 'system', text: 'no válido', create_time: 1 }]),
+    );
+    await expect(readSavedChatMessages(dir.asHandle(), '2026-12-21_vacio')).rejects.toSatisfy(
+      (error: unknown) => isAppErrorWithCode(error, 'CHAT_EMPTY'),
+    );
+
+    chatDir.seedFile(
+      DATA_FILES.messages,
+      JSON.stringify([
+        { role: 'user', text: 'Válido', create_time: 1 },
+        { role: 'bogus', text: 'descartado', create_time: 2 },
+      ]),
+    );
+    expect(await readSavedChatMessages(dir.asHandle(), '2026-12-21_vacio')).toEqual([
+      { role: 'user', text: 'Válido', create_time: 1 },
+    ]);
   });
 });

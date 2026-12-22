@@ -2,7 +2,7 @@ import type { WizardContext } from '../context';
 import { h } from '../dom';
 import { button, callout, stepFooter, stepHeader } from '../ui';
 
-/** Step 1 — Welcome. Explains the three Phase 1 actions and starts the wizard. */
+/** Step 1 — Welcome. Explains the three main actions and starts the wizard. */
 export function renderStep1(root: HTMLElement, ctx: WizardContext): void {
   const { tr } = ctx;
 

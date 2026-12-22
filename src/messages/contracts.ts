@@ -9,6 +9,7 @@ import type {
   Message,
   Profile,
   Registry,
+  RegistryChat,
   Settings,
 } from '../lib/types';
 
@@ -21,7 +22,8 @@ import type {
  */
 
 export const SCAN_TIMEOUT_MS = 15_000;
-export const READ_TIMEOUT_MS = 30_000;
+/** Chat reads scroll the whole virtualized transcript; long chats may need ~90 s. */
+export const READ_TIMEOUT_MS = 150_000;
 export const MESSAGE_RETRIES = 1;
 
 /** Error codes are translated to user-facing text with `src/lib/i18n.ts`. */
@@ -45,6 +47,8 @@ export type ErrorCode =
   | 'FOLDER_INIT_FAILED'
   | 'SAVE_FAILED'
   | 'DOWNLOAD_FAILED'
+  | 'CHAT_READ_FAILED'
+  | 'INSERT_FAILED'
   | 'BAD_REQUEST'
   | 'BACKGROUND_TIMEOUT'
   | 'INTERNAL_ERROR';
@@ -88,6 +92,8 @@ export interface GetStateResponse extends ResponseBase {
   active: boolean;
   provider: typeof PROVIDER;
   registryCount: number;
+  /** Ids of saved chats (used for the "already saved" badges when the wizard starts at Scan). */
+  registryIds?: string[];
   language: Language;
   hasFolder: boolean;
   folderName?: string;
@@ -209,6 +215,53 @@ export type SaveChatResponse =
       error: ErrorPayload;
     });
 
+/**
+ * content (HUD) -> background: registry chats plus the token settings and
+ * language needed to render the HUD. Best-effort: the response always carries
+ * safe defaults and `ok: false` + `error` when something could not be read.
+ */
+export interface GetRegistryRequest extends RequestBase {
+  type: 'GET_REGISTRY';
+}
+
+export interface GetRegistryResponse extends ResponseBase {
+  type: 'GET_REGISTRY_RESPONSE';
+  /** settings.active: the content script only mounts the HUD when true. */
+  active: boolean;
+  language: Language;
+  context_max_tokens: number;
+  reserve_ratio: number;
+  chats: RegistryChat[];
+  folderMode: FolderMode;
+  folderName?: string;
+  error?: ErrorPayload;
+}
+
+/**
+ * content (HUD) -> background: messages of one chat saved in the registry.
+ * The background reads `chats/<slug>/messages.json` through the stored folder
+ * handle (or the in-extension mirror in downloads fallback mode).
+ */
+export interface GetChatMessagesRequest extends RequestBase {
+  type: 'GET_CHAT_MESSAGES';
+  id: string;
+}
+
+export type GetChatMessagesResponse =
+  | (ResponseBase & {
+      type: 'GET_CHAT_MESSAGES_RESPONSE';
+      ok: true;
+      id: string;
+      title: string;
+      date?: string;
+      messages: Message[];
+    })
+  | (ResponseBase & {
+      type: 'GET_CHAT_MESSAGES_RESPONSE';
+      ok: false;
+      error: ErrorPayload;
+    });
+
 /** wizard -> background: persist `settings.active` and update the badge. */
 export interface SetActiveRequest extends RequestBase {
   type: 'SET_ACTIVE';
@@ -237,7 +290,9 @@ export type BackgroundRequest =
   | ScanHeadersRequest
   | ReadChatRequest
   | SaveChatRequest
-  | SetActiveRequest;
+  | SetActiveRequest
+  | GetRegistryRequest
+  | GetChatMessagesRequest;
 
 export type BackgroundResponse =
   | WizardStartResponse
@@ -248,7 +303,9 @@ export type BackgroundResponse =
   | ScanHeadersResponse
   | ReadChatResponse
   | SaveChatResponse
-  | SetActiveResponse;
+  | SetActiveResponse
+  | GetRegistryResponse
+  | GetChatMessagesResponse;
 
 /** Messages the background forwards to the DeepSeek content script. */
 export type ContentRequest = ScanHeadersRequest | ReadChatRequest;
@@ -275,6 +332,8 @@ const BACKGROUND_REQUEST_TYPES = new Set<string>([
   'READ_CHAT_REQUEST',
   'SAVE_CHAT_REQUEST',
   'SET_ACTIVE',
+  'GET_REGISTRY',
+  'GET_CHAT_MESSAGES',
 ]);
 
 export function isBackgroundRequest(value: unknown): value is BackgroundRequest {

@@ -6,7 +6,7 @@ import {
   createDefaultSettings,
   createEmptyRegistry,
 } from '../lib/constants';
-import { AppError } from '../lib/errors';
+import { AppError, isNotFoundError } from '../lib/errors';
 import { isLanguage } from '../lib/i18n';
 import { buildDiskReadme } from '../lib/readme';
 import { isValidDateStamp, nextAvailableSlug, toDateStamp } from '../lib/slug';
@@ -198,13 +198,47 @@ export async function readSettings(
   return parseSettings(parseJsonText(text, DATA_FILES.settings));
 }
 
-/** Reads registry.json, returning an empty registry only when the file is absent. */
+/** Validates registry.json, returning an empty registry only when the file is absent. */
 export async function readRegistry(
   dir: FileSystemDirectoryHandle,
 ): Promise<Registry> {
   const text = await readOptionalText(dir, DATA_FILES.registry);
   if (text === undefined) return createEmptyRegistry();
   return parseRegistry(parseJsonText(text, DATA_FILES.registry, 'REGISTRY_CORRUPT'));
+}
+
+/**
+ * Reads `chats/<slug>/messages.json` (read-only, used by the Phase 2 HUD).
+ * Missing/corrupt files map to `CHAT_READ_FAILED` / `CHAT_EMPTY`.
+ */
+export async function readSavedChatMessages(
+  dir: FileSystemDirectoryHandle,
+  slug: string,
+): Promise<Message[]> {
+  let chatsDir: FileSystemDirectoryHandle;
+  let chatDir: FileSystemDirectoryHandle;
+  try {
+    chatsDir = await dir.getDirectoryHandle(DATA_FILES.chatsDir);
+    chatDir = await chatsDir.getDirectoryHandle(slug);
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      throw new AppError('CHAT_READ_FAILED', `Chat folder "${slug}" not found`);
+    }
+    throw error;
+  }
+  const text = await readTextFile(chatDir, DATA_FILES.messages);
+  if (text === undefined) {
+    throw new AppError('CHAT_READ_FAILED', `chats/${slug}/${DATA_FILES.messages} not found`);
+  }
+  const raw = parseJsonText(text, DATA_FILES.messages, 'CHAT_READ_FAILED');
+  if (!Array.isArray(raw)) {
+    throw new AppError('CHAT_READ_FAILED', 'messages.json must be an array');
+  }
+  const messages = normalizeMessages(raw);
+  if (messages.length === 0) {
+    throw new AppError('CHAT_EMPTY', 'messages.json has no valid messages');
+  }
+  return messages;
 }
 
 /** Writes registry.json through registry.tmp.json (see `writeJsonFile`). */
@@ -312,7 +346,7 @@ export interface SavedChatInfo {
   registry: Registry;
 }
 
-function normalizeMessages(messages: unknown): Message[] {
+export function normalizeMessages(messages: unknown): Message[] {
   if (!Array.isArray(messages)) return [];
   const result: Message[] = [];
   for (const raw of messages) {

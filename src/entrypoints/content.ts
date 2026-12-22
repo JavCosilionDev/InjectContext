@@ -1,5 +1,5 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { registerContentMessageHandler } from '../content';
+import { bootHud, registerContentMessageHandler } from '../content';
 
 /**
  * WXT entrypoint for the DeepSeek content script.
@@ -11,5 +11,6 @@ export default defineContentScript({
   runAt: 'document_idle',
   main() {
     registerContentMessageHandler();
+    void bootHud();
   },
 });

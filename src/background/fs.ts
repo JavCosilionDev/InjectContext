@@ -291,7 +291,11 @@ export async function writeJsonFile(
 }
 
 /** Parses JSON text into an AppError with a file-specific message. */
-export function parseJsonText(text: string, fileName: string, code: 'FILE_CORRUPT' | 'REGISTRY_CORRUPT' = 'FILE_CORRUPT'): unknown {
+export function parseJsonText(
+  text: string,
+  fileName: string,
+  code: 'FILE_CORRUPT' | 'REGISTRY_CORRUPT' | 'CHAT_READ_FAILED' = 'FILE_CORRUPT',
+): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch (error) {

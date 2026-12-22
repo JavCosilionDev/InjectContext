@@ -10,12 +10,12 @@ import { formatNumber, h } from '../wizard/dom';
 import { brandMark, button, errorToPayload, spinner } from '../wizard/ui';
 
 /**
- * Toolbar popup (Phase 1).
+ * Toolbar popup (Phase 1 + Phase 2 polish).
  *
  * Shows the activation state (active/inactive), provider, number of chats in
- * the registry and the connected folder. "Reconfigurar" asks the background
- * worker to open `/wizard.html` in a new tab and closes the popup. There is no
- * HUD here: the floating HUD and context injection belong to Phase 2.
+ * the registry, the connected folder and whether the HUD is active on
+ * DeepSeek. "Escanear" asks the background worker to open `/wizard.html`
+ * (which boots directly at the Scan step) in a new tab and closes the popup.
  */
 
 interface PopupData {
@@ -136,16 +136,23 @@ function renderReady(data: PopupData): HTMLElement {
         ? h('span', { class: 'badge badge--warning', text: t(language, 'popup.folderPermission') })
         : null,
     ),
+    buildRow(
+      t(language, 'popup.hud'),
+      h('span', {
+        class: `popup-row__text popup-hud-state ${data.active ? 'is-on' : 'is-off'}`,
+        text: t(language, data.active ? 'popup.hudOn' : 'popup.hudOff'),
+      }),
+    ),
   );
 
-  const reconfigureButton = button(t(language, 'popup.reconfigure'), {
+  const scanButton = button(t(language, 'popup.scan'), {
     variant: 'primary',
     disabled: opening,
     onClick: () => void openWizard(),
   });
-  reconfigureButton.classList.add('popup__button');
+  scanButton.classList.add('popup__button');
   if (opening) {
-    reconfigureButton.replaceChildren(
+    scanButton.replaceChildren(
       h('span', { class: 'popup__button-busy' }, spinner(t(language, 'popup.opening'))),
     );
   }
@@ -160,7 +167,7 @@ function renderReady(data: PopupData): HTMLElement {
     openError && openError.language === language
       ? h('p', { class: 'popup__inline-error', role: 'alert', text: openError.message })
       : null,
-    h('div', { class: 'popup__actions' }, reconfigureButton),
+    h('div', { class: 'popup__actions' }, scanButton),
   );
 }
 

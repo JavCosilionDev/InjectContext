@@ -5,8 +5,17 @@ dist/
 .output/
 *.tsbuildinfo
 
-# Capturas y resultados del E2E
+# Capturas y resultados del E2E / pruebas manuales (nunca se versionan)
 e2e/shots/
+capturas/
+screenshots/
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+# Carpeta de datos local usada en las pruebas manuales en vivo
+e2e-data/
 
 # Logs y temporales
 *.log

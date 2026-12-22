@@ -45,6 +45,12 @@ interface DownloadMirror {
   profile: Profile;
   settings: Settings;
   registry: Registry;
+  /**
+   * Messages of saved chats keyed by chat id. Chrome cannot read back files
+   * from Downloads, so this in-extension copy lets the HUD work in downloads
+   * fallback mode. It lives in chrome.storage.local only (not on disk).
+   */
+  messages?: Record<string, Message[]>;
 }
 
 export function assertFallbackEnabled(): void {
@@ -229,8 +235,20 @@ export async function saveChatToDownloads(
     chats,
   };
   await downloadJson(DATA_FILES.registry, updatedRegistry);
-  await writeMirror({ ...mirror, registry: updatedRegistry });
+  await writeMirror({
+    ...mirror,
+    registry: updatedRegistry,
+    messages: { ...(mirror.messages ?? {}), [chat.id]: messages },
+  });
   return { slug, tokens_est: tokensEst, meta };
+}
+
+/** Messages mirrored in chrome.storage.local for downloads fallback mode. */
+export async function getDownloadChatMessages(id: string): Promise<Message[] | null> {
+  const mirror = await readMirror();
+  const raw = mirror?.messages?.[id];
+  if (!raw) return null;
+  return normalizeMessages(raw);
 }
 
 export async function setDownloadsActive(active: boolean): Promise<Settings> {

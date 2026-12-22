@@ -54,7 +54,7 @@ export async function walkWizard(cdp, tag) {
   await waitText(cdp, '.stepper__item.is-current .stepper__label', 'Idioma', 2000);
   assert.equal(await cdp.evaluate('document.documentElement.lang'), 'es');
   assert.equal(await cdp.evaluate('document.title'), 'Asistente — InjectContext');
-  assert.equal(await text(cdp, '.phase-pill'), 'Fase 1 · Solo local');
+  assert.equal(await count(cdp, '.phase-pill'), 0);
   await shot('02-language-es.png');
 
   // Radio card -> English: back to English right away.

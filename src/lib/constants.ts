@@ -35,6 +35,8 @@ export const STORAGE_KEYS = {
   cachedState: 'cachedState',
   fsMode: 'fsMode',
   downloadMirror: 'downloadMirror',
+  /** Per-saved-chat counter used for the "<title> - n" context name. */
+  contextLoadCounts: 'contextLoadCounts',
 } as const;
 
 /** Supported languages, used by the wizard language step. */

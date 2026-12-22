@@ -12,6 +12,7 @@ vi.mock('../src/lib/flags', () => ({
 const {
   assertFallbackEnabled,
   downloadTextFile,
+  getDownloadChatMessages,
   getDownloadMirror,
   initDownloadMirror,
   saveChatToDownloads,
@@ -188,5 +189,63 @@ describe('download fallback (flag enabled)', () => {
     await expect(saveChatToDownloads({ ...CHAT_A, messages: [] })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
+  });
+
+  it('mirrors messages in storage (not on disk) so the HUD can read them in downloads mode', async () => {
+    await initDownloadMirror('es');
+    downloads = [];
+
+    const savedA = await saveChatToDownloads(CHAT_A);
+    const savedB = await saveChatToDownloads(CHAT_B);
+    const savedA2 = await saveChatToDownloads({
+      ...CHAT_A,
+      messages: [
+        ...CHAT_A.messages,
+        { role: 'user', text: 'Tercera', create_time: 1_766_300_002_000 },
+      ],
+    });
+    expect(savedA2.slug).toBe(savedA.slug);
+
+    // On disk, messages.json is still the plain messages array (schema v1).
+    const messagesDownloads = downloads.filter((call) =>
+      call.filename.endsWith('/messages.json'),
+    );
+    expect(messagesDownloads).toHaveLength(3);
+    expect(downloadJson(messagesDownloads[2]!)).toHaveLength(3);
+
+    // In chrome.storage.local the mirror keeps the messages per chat id.
+    expect(await getDownloadChatMessages(CHAT_A.id)).toHaveLength(3);
+    expect(await getDownloadChatMessages(CHAT_B.id)).toEqual(CHAT_B.messages);
+    expect(await getDownloadChatMessages(savedB.slug)).toBeNull();
+    expect(await getDownloadChatMessages('dom:no-existe')).toBeNull();
+    const stored = await fakeBrowser.storage.local.get(STORAGE_KEYS.downloadMirror);
+    const mirror = stored[STORAGE_KEYS.downloadMirror] as {
+      messages?: Record<string, unknown>;
+      registry: Registry;
+    };
+    expect(Object.keys(mirror.messages ?? {}).sort()).toEqual([CHAT_A.id, CHAT_B.id].sort());
+    expect(mirror.registry.chats).toHaveLength(2);
+  });
+
+  it('returns null when messages are absent or the mirror does not exist', async () => {
+    expect(await getDownloadChatMessages(CHAT_A.id)).toBeNull();
+    await initDownloadMirror('es');
+    expect(await getDownloadChatMessages(CHAT_A.id)).toBeNull();
+
+    // A corrupt mirrored entry is sanitized by normalizeMessages.
+    await saveChatToDownloads(CHAT_A);
+    const stored = await fakeBrowser.storage.local.get(STORAGE_KEYS.downloadMirror);
+    const mirror = stored[STORAGE_KEYS.downloadMirror] as {
+      messages: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    mirror.messages[CHAT_A.id] = [
+      { role: 'user', text: 'Válido', create_time: 5 },
+      { role: 'system', text: 'descartado', create_time: 6 },
+    ];
+    await fakeBrowser.storage.local.set({ [STORAGE_KEYS.downloadMirror]: mirror });
+    expect(await getDownloadChatMessages(CHAT_A.id)).toEqual([
+      { role: 'user', text: 'Válido', create_time: 5 },
+    ]);
   });
 });

@@ -1,0 +1,410 @@
+/*
+ * InjectContext HUD — vanilla CSS, isolated inside a Shadow DOM.
+ * Palette: orange #FF6A00 (primary/accent only), blue #0F2C4C, black #111315,
+ * grey #E9ECEF, white #FFFFFF. No gradients, no glassmorphism, no heavy shadows.
+ */
+
+:host {
+  all: initial;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: #111315;
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* --------------------------------------------------------------------------
+ * Positioning: host is a zero-size fixed anchor in the bottom-right corner,
+ * so the HUD never covers DeepSeek's composer or send button at normal sizes.
+ * -------------------------------------------------------------------------- */
+.hud {
+  position: static;
+}
+
+.hud-pill,
+.hud-panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  transform-origin: bottom right;
+}
+
+.hud-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  max-width: 220px;
+  padding: 0 12px;
+  border: 1px solid #e9ecef;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111315;
+  box-shadow: 0 2px 8px rgba(17, 19, 21, 0.12);
+  cursor: pointer;
+  transition: opacity 160ms ease, transform 160ms ease, border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.hud-pill:hover {
+  border-color: #0f2c4c;
+  box-shadow: 0 4px 12px rgba(17, 19, 21, 0.16);
+}
+
+.hud-pill__icon {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #0f2c4c;
+}
+
+.hud-pill__icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-pill__label {
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.hud-pill__tokens {
+  padding-left: 8px;
+  border-left: 1px solid #e9ecef;
+  color: #0f2c4c;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud-panel {
+  pointer-events: auto;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px 16px;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #111315;
+  box-shadow: 0 8px 24px rgba(17, 19, 21, 0.16);
+  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
+}
+
+.hud-pill.is-hidden,
+.hud-panel.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px) scale(0.98);
+}
+
+.hud-panel.is-hidden {
+  /* Keep hidden controls out of the tab order as well. */
+  visibility: hidden;
+}
+
+/* Header */
+.hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hud-title {
+  margin: 0;
+  color: #0f2c4c;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.hud-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #111315;
+  cursor: pointer;
+}
+
+.hud-close:hover {
+  background: #e9ecef;
+}
+
+/* Form controls */
+.hud-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.hud-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: rgba(17, 19, 21, 0.7);
+}
+
+.hud-select {
+  width: 100%;
+  height: 40px;
+  padding: 0 34px 0 10px;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%230F2C4C' d='M1.4 0 6 4.6 10.6 0 12 1.4 6 7.4 0 1.4z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 10px 7px;
+  appearance: none;
+  font-size: 13px;
+  color: #111315;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.hud-select:disabled {
+  cursor: not-allowed;
+  color: rgba(17, 19, 21, 0.55);
+  background-color: #f7f8f9;
+}
+
+.hud-budget {
+  margin: 0 0 10px;
+  color: rgba(17, 19, 21, 0.68);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-status {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f4f6f8;
+  color: #111315;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-status--ok {
+  background: #eef4fa;
+  color: #0f2c4c;
+}
+
+.hud-status--warning {
+  border-left: 3px solid #ff6a00;
+  border-radius: 4px 8px 8px 4px;
+  background: #fff4ec;
+  color: #111315;
+}
+
+.hud-status--muted {
+  background: #f4f6f8;
+  color: rgba(17, 19, 21, 0.68);
+  font-weight: 500;
+}
+
+.hud-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid #f2c7c3;
+  border-radius: 8px;
+  background: #fdf3f2;
+  color: #9b1c13;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.hud-retry {
+  appearance: none;
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.hud-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.hud-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.hud-btn--primary {
+  flex: 1;
+  background: #ff6a00;
+  color: #ffffff;
+}
+
+.hud-btn--primary:hover:not(:disabled) {
+  background: #e65f00;
+}
+
+.hud-btn--success {
+  background: #0f2c4c;
+  color: #ffffff;
+}
+
+.hud-btn--secondary {
+  background: #ffffff;
+  border-color: #e9ecef;
+  color: #111315;
+}
+
+.hud-btn--secondary:hover:not(:disabled) {
+  border-color: #0f2c4c;
+}
+
+/* Visible keyboard focus everywhere. */
+.hud-pill:focus-visible,
+.hud-close:focus-visible,
+.hud-select:focus-visible,
+.hud-btn:focus-visible,
+.hud-retry:focus-visible,
+.hud-textarea:focus-visible {
+  outline: 2px solid #0f2c4c;
+  outline-offset: 2px;
+}
+
+/* Copy fallback modal (only shown when insertion fails). */
+.hud-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(17, 19, 21, 0.48);
+}
+
+.hud-modal-backdrop[hidden] {
+  display: none;
+}
+
+.hud-modal {
+  width: 520px;
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #111315;
+  box-shadow: 0 12px 32px rgba(17, 19, 21, 0.24);
+}
+
+.hud-modal__title {
+  margin: 0;
+  color: #0f2c4c;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.hud-modal__desc {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(17, 19, 21, 0.72);
+}
+
+.hud-textarea {
+  width: 100%;
+  min-height: 200px;
+  max-height: 45vh;
+  padding: 10px;
+  border: 1px solid #e9ecef;
+  border-radius: 8px;
+  background: #f8f9fa;
+  color: #111315;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.hud-modal__feedback {
+  min-height: 16px;
+  margin: 0;
+  font-size: 12px;
+  color: #111315;
+}
+
+.hud-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

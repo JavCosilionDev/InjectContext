@@ -33,11 +33,24 @@ function stateResponse(message: BackgroundRequest, overrides: Record<string, unk
   };
 }
 
-function defaultHandler(overrides: Record<string, unknown> = {}): Handler {
+function defaultHandler(
+  overrides: Record<string, unknown> = {},
+  scanHeaders: Array<{ id: string; title: string }> = [],
+): Handler {
   return (message) => {
     switch (message.type) {
       case 'GET_STATE':
         return stateResponse(message, overrides);
+      case 'SCAN_HEADERS_REQUEST':
+        return {
+          type: 'SCAN_HEADERS_RESPONSE',
+          requestId: message.requestId,
+          ok: true,
+          headers: scanHeaders,
+          hasMore: false,
+          scanned: scanHeaders.length,
+          capReached: false,
+        };
       case 'SET_PROFILE':
         return {
           type: 'SET_PROFILE_RESPONSE',
@@ -157,8 +170,9 @@ describe('wizard shell', () => {
     expect(root.querySelector('.stepper__item.is-current .stepper__label')?.textContent).toBe(
       'Language',
     );
-    expect(root.querySelector('.phase-pill')?.textContent).toBe('Phase 1 · Local only');
     expect(root.querySelector('.status-pill')?.textContent).toContain('Inactive');
+    // The old "phase" pill was removed from the top bar.
+    expect(root.querySelector('.phase-pill')).toBeNull();
     expect(root.querySelector('.lang-switch__btn.is-active')?.textContent).toBe('EN');
     expect(controller.ctx.state.language).toBe('en');
     expect(sendMessage).toHaveBeenCalledWith(
@@ -202,6 +216,77 @@ describe('wizard shell', () => {
     expect(root.querySelector('.callout--error')).toBeNull();
     expect(root.querySelector('.step-title')?.textContent).toBe('Bienvenido a InjectContext');
   });
+
+  it('boots directly at step 4 (Scan) when the folder is configured and permission is granted', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app') as HTMLElement;
+    stubBackground(
+      defaultHandler(
+        {
+          active: true,
+          language: 'es',
+          registryCount: 1,
+          registryIds: ['dom:guardado'],
+          hasFolder: true,
+          folderName: 'e2e-data',
+          folderPermission: 'granted',
+        },
+        [
+          { id: 'dom:guardado', title: 'Chat guardado' },
+          { id: 'dom:nuevo', title: 'Chat nuevo' },
+        ],
+      ),
+    );
+
+    const controller = mountWizard(root);
+    await flush();
+
+    expect(controller.ctx.state.step).toBe(4);
+    expect(root.querySelector('.step-title')?.textContent).toBe('Escanear chats de DeepSeek');
+    expect(root.querySelector('.stepper__item.is-current .stepper__label')?.textContent).toBe(
+      'Escaneo',
+    );
+    expect(root.querySelectorAll('.stepper__item.is-done')).toHaveLength(3);
+    expect(root.querySelector('.phase-pill')).toBeNull();
+    expect(controller.ctx.state.folder).toMatchObject({
+      status: 'ready',
+      mode: 'directory',
+      permission: 'granted',
+      name: 'e2e-data',
+    });
+    expect(controller.ctx.state.registryIds.has('dom:guardado')).toBe(true);
+    // The scan starts automatically and already-saved chats are flagged.
+    const rows = Array.from(root.querySelectorAll('.chat-row'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.querySelector('.badge')?.textContent).toBe('Ya guardado');
+    expect(rows[1]?.querySelector('.badge')?.textContent).toBe('Nuevo');
+    const stepButtons = root.querySelectorAll<HTMLButtonElement>('.stepper__btn');
+    expect(stepButtons[0]?.disabled).toBe(false); // can go back to review configuration
+    expect(stepButtons[3]?.disabled).toBe(true); // future steps stay disabled
+  });
+
+  it('boots at step 3 (Folder) when the remembered folder only needs permission renewed', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const root = document.getElementById('app') as HTMLElement;
+    stubBackground(
+      defaultHandler({
+        active: true,
+        language: 'es',
+        registryCount: 2,
+        hasFolder: true,
+        folderName: 'e2e-data',
+        folderPermission: 'prompt',
+      }),
+    );
+
+    const controller = mountWizard(root);
+    await flush();
+
+    expect(controller.ctx.state.step).toBe(3);
+    expect(root.querySelector('.step-title')?.textContent).toBe('Carpeta de destino');
+    expect(root.textContent).toContain('Carpeta recordada: e2e-data');
+    expect(root.textContent).toContain('Reconectar carpeta');
+  });
 });
 
 describe('popup', () => {
@@ -228,11 +313,12 @@ describe('popup', () => {
     expect(root.textContent).toContain('chat.deepseek.com');
     expect(root.textContent).toContain('Mis chats');
     expect(root.querySelector('.popup-row__number')?.textContent).toBe('12');
-    expect(root.textContent).toContain('Fase 1 · HUD e inyección en Fase 2');
+    expect(root.textContent).toContain('Fase 2 · HUD activo en DeepSeek');
+    expect(root.textContent).toContain('Activo en DeepSeek');
     expect(root.querySelector('.badge--warning')).toBeNull();
 
-    const reconfigure = buttonByText(root, 'Reconfigurar');
-    reconfigure.click();
+    const scanButton = buttonByText(root, 'Escanear');
+    scanButton.click();
     // Optimistic "opening" state while the background creates the tab.
     expect(root.textContent).toContain('Abriendo…');
     await flush();
@@ -263,8 +349,9 @@ describe('popup', () => {
     expect(root.textContent).toContain('Saved chats');
     expect(root.textContent).toContain('permission pending');
     expect(root.querySelector('.badge--warning')).not.toBeNull();
-    expect(buttonByText(root, 'Reconfigure')).toBeTruthy();
-    expect(root.textContent).toContain('Phase 1 · HUD and injection in Phase 2');
+    expect(buttonByText(root, 'Scan')).toBeTruthy();
+    expect(root.textContent).toContain('Phase 2 · HUD active on DeepSeek');
+    expect(root.textContent).toContain('Inactive (activate the extension)');
   });
 
   it('shows a retryable error view when GET_STATE fails', async () => {

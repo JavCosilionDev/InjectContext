@@ -42,9 +42,14 @@ import {
  *  6. Activation         step6-save.ts
  *
  * This module owns the persistent chrome around them (top bar with live
- * ES/EN switch and active pill, 6-step stepper, loading/error handling and
- * focus management). Language changes call `rerender()`, which redraws every
- * visible string immediately (step title, stepper, top bar, footer and step).
+ * ES/EN switch and active status pill, 6-step stepper, loading/error handling
+ * and focus management). Language changes call `rerender()`, which redraws
+ * every visible string immediately (step title, stepper, top bar, footer and
+ * step).
+ *
+ * When the configuration is already saved (folder connected and permission
+ * granted) the wizard boots straight into step 4 (Scan); if the folder only
+ * needs its permission renewed it boots into step 3 (Folder).
  */
 
 type StepRenderer = (root: HTMLElement, ctx: WizardContext) => void;
@@ -149,7 +154,6 @@ function buildTopbar(ctx: WizardContext): HTMLElement {
     h(
       'div',
       { class: 'topbar__meta' },
-      h('span', { class: 'phase-pill', text: tr('app.phaseBadge') }),
       statusPill,
       langSwitch,
     ),
@@ -338,6 +342,33 @@ export function mountWizard(rootEl: HTMLElement): WizardController {
         typeof response.registryCount === 'number' && response.registryCount >= 0
           ? response.registryCount
           : 0;
+      fresh.registryIds = new Set(
+        Array.isArray(response.registryIds)
+          ? response.registryIds.filter((id): id is string => typeof id === 'string')
+          : [],
+      );
+      // Language, folder and activation are already saved in the settings, so
+      // open directly at Scan (step 4). If the folder permission must be
+      // renewed, land on Folder (step 3) first so it can be reconnected.
+      if (response.hasFolder) {
+        if (response.folderPermission === 'granted') {
+          fresh.step = 4;
+          fresh.folder = {
+            status: 'ready',
+            mode: response.folderMode === 'downloads' ? 'downloads' : 'directory',
+            permission: 'granted',
+            ...(response.folderName ? { name: response.folderName } : {}),
+          };
+        } else if (response.folderMode !== 'downloads') {
+          fresh.step = 3;
+          fresh.folder = {
+            status: 'needs-permission',
+            mode: 'directory',
+            permission: response.folderPermission === 'denied' ? 'denied' : 'prompt',
+            ...(response.folderName ? { name: response.folderName } : {}),
+          };
+        }
+      }
       ctx.state = fresh;
       if (!response.ok) {
         bootError = describeError(

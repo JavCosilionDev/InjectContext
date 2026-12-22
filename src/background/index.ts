@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
 import {
+  DEFAULT_CONTEXT_MAX_TOKENS,
+  DEFAULT_RESERVE_RATIO,
   PROVIDER,
   PROVIDER_URL,
   STORAGE_KEYS,
@@ -20,6 +22,8 @@ import {
   type ContentResponse,
   type ErrorCode,
   type ErrorPayload,
+  type GetChatMessagesResponse,
+  type GetRegistryResponse,
   type GetStateResponse,
   type InitFolderResponse,
   READ_TIMEOUT_MS,
@@ -34,6 +38,7 @@ import {
 } from './fs';
 import {
   assertFallbackEnabled,
+  getDownloadChatMessages,
   getDownloadMirror,
   initDownloadMirror,
   saveChatToDownloads,
@@ -42,8 +47,10 @@ import {
 } from './fallback';
 import { isBackgroundRequest, withTimeout } from './messaging';
 import {
+  parseRegistry,
   readProfileIfExists,
   readRegistry,
+  readSavedChatMessages,
   readSettings,
   saveChatToDirectory,
   scaffoldFolder,
@@ -52,19 +59,18 @@ import {
 } from './registry';
 
 /**
- * Background service worker (Phase 1).
+ * Background service worker (Phases 1 and 2).
  *
  * Responsibilities:
- * - route typed messages from popup / wizard;
+ * - route typed messages from popup / wizard / HUD;
  * - keep the File System Access handle in IndexedDB (see fs.ts);
  * - relay scan/read requests to the DeepSeek content script with timeouts and
  *   one retry;
  * - write chats and registry.json;
  * - mirror a small state snapshot in chrome.storage.local and keep the action
- *   badge in sync (green "ON" when settings.active is true).
- *
- * Fase 2 conectará aquí el HUD: el content script pedirá el registro y la
- * configuración de tokens a través de nuevos mensajes tipados.
+ *   badge in sync (green "ON" when settings.active is true);
+ * - answer GET_REGISTRY and GET_CHAT_MESSAGES for the HUD (registry, token
+ *   settings and saved messages, read-only).
  */
 
 interface CachedState {
@@ -265,7 +271,13 @@ function mapError(error: unknown, fallback: ErrorCode): ErrorPayload {
 // DeepSeek tab relay (background -> content)
 // ---------------------------------------------------------------------------
 
-async function findDeepSeekTab(): Promise<number | null> {
+interface DeepSeekTab {
+  id: number;
+  windowId?: number;
+  active: boolean;
+}
+
+async function findDeepSeekTab(): Promise<DeepSeekTab | null> {
   const tabs = await browser.tabs.query({ url: 'https://chat.deepseek.com/*' });
   const usable = tabs.filter(
     (tab): tab is typeof tab & { id: number } =>
@@ -279,7 +291,72 @@ async function findDeepSeekTab(): Promise<number | null> {
     const bAccessed = (b as { lastAccessed?: number }).lastAccessed ?? 0;
     return bAccessed - aAccessed;
   });
-  return usable[0]?.id ?? null;
+  const chosen = usable[0];
+  if (!chosen) return null;
+  return { id: chosen.id, windowId: chosen.windowId, active: Boolean(chosen.active) };
+}
+
+/**
+ * DeepSeek renders the conversation with a virtualized list that only mounts
+ * `.ds-message` rows while the tab is visible. The wizard sends
+ * READ_CHAT_REQUEST from another tab, so while the DeepSeek tab is in the
+ * background `document.querySelectorAll('.ds-message')` is empty and every
+ * read times out. Before reading we bring the DeepSeek tab (and its window) to
+ * the front and afterwards give the user back the tab/window they were using.
+ *
+ * Returns a restore callback, or `null` when nothing had to change.
+ */
+async function revealTabForReading(tab: DeepSeekTab): Promise<(() => Promise<void>) | null> {
+  try {
+    const windowId = tab.windowId;
+    if (typeof windowId !== 'number' || windowId === browser.windows.WINDOW_ID_NONE) {
+      return null;
+    }
+
+    const activeTabs = await browser.tabs.query({ windowId, active: true });
+    const previousTabId = activeTabs.find(
+      (item) => typeof item.id === 'number' && item.id !== tab.id,
+    )?.id;
+    const focusedWindow = await browser.windows.getLastFocused().catch(() => null);
+    const previousWindowId =
+      typeof focusedWindow?.id === 'number' && focusedWindow.id !== windowId
+        ? focusedWindow.id
+        : null;
+
+    if (previousTabId === undefined && previousWindowId === null) return null;
+
+    if (previousTabId !== undefined) {
+      await browser.tabs.update(tab.id, { active: true });
+    }
+    await browser.windows.update(windowId, { focused: true }).catch(() => undefined);
+
+    return async () => {
+      try {
+        if (previousTabId !== undefined) {
+          const previousTab = await browser.tabs.get(previousTabId).catch(() => null);
+          if (previousTab && typeof previousTab.id === 'number') {
+            await browser.tabs.update(previousTabId, { active: true });
+          }
+        }
+        if (previousWindowId !== null) {
+          await browser.windows
+            .update(previousWindowId, { focused: true })
+            .catch(() => undefined);
+        }
+      } catch (error) {
+        console.warn(
+          '[InjectContext] could not restore the previous tab:',
+          errorMessage(error),
+        );
+      }
+    };
+  } catch (error) {
+    console.warn(
+      '[InjectContext] could not bring the DeepSeek tab to the front:',
+      errorMessage(error),
+    );
+    return null;
+  }
 }
 
 type RelayOutcome =
@@ -307,18 +384,26 @@ function isMatchingContentResponse(
  * Sends a request to the DeepSeek content script with a timeout and ONE retry.
  * Business errors (`ok: false` with a valid response envelope) are returned
  * as-is and not retried.
+ *
+ * With `revealTab: true` (chat reads) the DeepSeek tab is brought to the front
+ * for the duration of the request, because its virtualized transcript is only
+ * mounted while the tab is visible. The previous tab/window is restored
+ * afterwards, including on errors.
  */
 async function relayToContent(
   request: ContentRequest,
   timeoutMs: number,
+  options: { revealTab?: boolean } = {},
 ): Promise<RelayOutcome> {
   let lastError: ErrorPayload | null = null;
 
   for (let attempt = 0; attempt <= 1; attempt += 1) {
-    const tabId = await findDeepSeekTab();
-    if (tabId === null) {
+    const tab = await findDeepSeekTab();
+    if (!tab) {
       return { ok: false, error: errorPayload('CONTENT_UNAVAILABLE', 'No DeepSeek tab found') };
     }
+    const tabId = tab.id;
+    const restore = options.revealTab ? await revealTabForReading(tab) : null;
 
     try {
       const response = await withTimeout(
@@ -343,6 +428,8 @@ async function relayToContent(
         : isUnavailable
           ? errorPayload('CONTENT_UNAVAILABLE', message)
           : errorPayload('CONTENT_UNAVAILABLE', message);
+    } finally {
+      if (restore) await restore();
     }
 
     if (attempt === 0) {
@@ -404,6 +491,7 @@ async function handleGetState(
     active: state.active,
     provider: PROVIDER,
     registryCount: state.registryCount,
+    registryIds: state.registryIds,
     language,
     hasFolder:
       state.folderMode === 'downloads'
@@ -646,7 +734,9 @@ async function handleScanHeaders(
 async function handleReadChat(
   request: Extract<BackgroundRequest, { type: 'READ_CHAT_REQUEST' }>,
 ): Promise<BackgroundResponse> {
-  const outcome = await relayToContent(request, READ_TIMEOUT_MS);
+  // Chat transcripts are virtualized and only mounted while the DeepSeek tab
+  // is visible, so reads bring that tab to the front (and restore it after).
+  const outcome = await relayToContent(request, READ_TIMEOUT_MS, { revealTab: true });
   if (!outcome.ok) {
     return {
       type: 'READ_CHAT_RESPONSE',
@@ -707,6 +797,196 @@ async function handleSaveChat(
       requestId: request.requestId,
       ok: false,
       error: mapError(error, 'SAVE_FAILED'),
+    };
+  }
+}
+
+async function resolveCurrentLanguage(): Promise<Language> {
+  const [cached, preferred] = await Promise.all([
+    readCachedState(),
+    getPreferredLanguage(),
+  ]);
+  return (
+    cached.language ??
+    preferred ??
+    detectInitialLanguage((globalThis as { navigator?: Navigator }).navigator?.language)
+  );
+}
+
+/**
+ * Phase 2: registry + token settings + language for the HUD.
+ * Always answers with safe defaults so the content script can inspect
+ * `active` even when the folder/registry has a problem.
+ */
+async function handleGetRegistry(
+  request: Extract<BackgroundRequest, { type: 'GET_REGISTRY' }>,
+): Promise<GetRegistryResponse> {
+  const mode = await getStoredMode();
+  const response: GetRegistryResponse = {
+    type: 'GET_REGISTRY_RESPONSE',
+    requestId: request.requestId,
+    ok: true,
+    active: false,
+    language: await resolveCurrentLanguage(),
+    context_max_tokens: DEFAULT_CONTEXT_MAX_TOKENS,
+    reserve_ratio: DEFAULT_RESERVE_RATIO,
+    chats: [],
+    folderMode: mode,
+  };
+
+  if (mode === 'downloads') {
+    const mirror = await getDownloadMirror();
+    if (!mirror) {
+      return {
+        ...response,
+        ok: false,
+        folderMode: 'downloads',
+        error: errorPayload('FOLDER_NOT_SELECTED'),
+      };
+    }
+    let chats = mirror.registry.chats;
+    let error: ErrorPayload | undefined;
+    try {
+      chats = parseRegistry(mirror.registry).chats;
+    } catch (parseError) {
+      chats = [];
+      error = mapError(parseError, 'REGISTRY_CORRUPT');
+    }
+    return {
+      ...response,
+      ok: !error,
+      active: mirror.settings.active,
+      language: mirror.profile.language,
+      context_max_tokens: mirror.settings.context_max_tokens,
+      reserve_ratio: mirror.settings.reserve_ratio,
+      chats,
+      folderMode: 'downloads',
+      ...(error ? { error } : {}),
+    };
+  }
+
+  const handle = await getDirectoryHandle();
+  if (!handle) {
+    return {
+      ...response,
+      ok: false,
+      error: errorPayload('FOLDER_NOT_SELECTED'),
+    };
+  }
+  response.folderName = handle.name;
+
+  let permission: FolderPermission;
+  try {
+    permission = await queryHandlePermission(handle);
+  } catch (error) {
+    return {
+      ...response,
+      ok: false,
+      error: mapError(error, 'FOLDER_PERMISSION_DENIED'),
+    };
+  }
+  if (permission !== 'granted') {
+    return {
+      ...response,
+      ok: false,
+      error: errorPayload(
+        permission === 'denied' ? 'FOLDER_PERMISSION_DENIED' : 'FOLDER_PERMISSION_PROMPT',
+      ),
+    };
+  }
+
+  let error: ErrorPayload | undefined;
+  try {
+    const settings = await readSettings(handle);
+    response.active = settings.active;
+    response.context_max_tokens = settings.context_max_tokens;
+    response.reserve_ratio = settings.reserve_ratio;
+  } catch (settingsError) {
+    error = mapError(settingsError, 'FILE_CORRUPT');
+  }
+  try {
+    const profile = await readProfileIfExists(handle);
+    if (profile) response.language = profile.language;
+  } catch (profileError) {
+    if (!error) error = mapError(profileError, 'FILE_CORRUPT');
+  }
+  try {
+    const registry = await readRegistry(handle);
+    response.chats = registry.chats;
+  } catch (registryError) {
+    response.chats = [];
+    // A corrupt registry is more specific than a generic file error.
+    error =
+      registryError instanceof AppError && registryError.code === 'REGISTRY_CORRUPT'
+        ? registryError.toPayload()
+        : mapError(registryError, 'REGISTRY_CORRUPT');
+  }
+
+  return { ...response, ok: !error, ...(error ? { error } : {}) };
+}
+
+/** Phase 2: messages of one saved chat, read from disk (or the mirror). */
+async function handleGetChatMessages(
+  request: Extract<BackgroundRequest, { type: 'GET_CHAT_MESSAGES' }>,
+): Promise<GetChatMessagesResponse> {
+  const id = typeof request.id === 'string' ? request.id.trim() : '';
+  if (!id) {
+    return {
+      type: 'GET_CHAT_MESSAGES_RESPONSE',
+      requestId: request.requestId,
+      ok: false,
+      error: errorPayload('BAD_REQUEST', 'id must be a non-empty string'),
+    };
+  }
+
+  const mode = await getStoredMode();
+  try {
+    if (mode === 'downloads') {
+      assertFallbackEnabled();
+      const mirror = await getDownloadMirror();
+      if (!mirror) throw new AppError('FOLDER_NOT_SELECTED');
+      const registry = parseRegistry(mirror.registry);
+      const entry = registry.chats.find((chat) => chat.id === id);
+      if (!entry) {
+        throw new AppError('CHAT_NOT_FOUND', `Chat ${id} is not in registry.json`);
+      }
+      const messages = await getDownloadChatMessages(id);
+      if (!messages || messages.length === 0) {
+        throw new AppError('CHAT_EMPTY', `No mirrored messages for ${id}`);
+      }
+      return {
+        type: 'GET_CHAT_MESSAGES_RESPONSE',
+        requestId: request.requestId,
+        ok: true,
+        id: entry.id,
+        title: entry.title,
+        date: entry.date,
+        messages,
+      };
+    }
+
+    const handle = await requireDirectoryHandle();
+    const registry = await readRegistry(handle);
+    const entry = registry.chats.find((chat) => chat.id === id);
+    if (!entry) {
+      throw new AppError('CHAT_NOT_FOUND', `Chat ${id} is not in registry.json`);
+    }
+    const messages = await readSavedChatMessages(handle, entry.slug);
+    return {
+      type: 'GET_CHAT_MESSAGES_RESPONSE',
+      requestId: request.requestId,
+      ok: true,
+      id: entry.id,
+      title: entry.title,
+      date: entry.date,
+      messages,
+    };
+  } catch (error) {
+    return {
+      type: 'GET_CHAT_MESSAGES_RESPONSE',
+      requestId: request.requestId,
+      ok: false,
+      error: mapError(error, 'CHAT_READ_FAILED'),
     };
   }
 }
@@ -788,6 +1068,10 @@ async function routeRequest(request: BackgroundRequest): Promise<BackgroundRespo
       return handleSaveChat(request);
     case 'SET_ACTIVE':
       return handleSetActive(request);
+    case 'GET_REGISTRY':
+      return handleGetRegistry(request);
+    case 'GET_CHAT_MESSAGES':
+      return handleGetChatMessages(request);
   }
 }
 
@@ -869,14 +1153,37 @@ function errorResponseFor(request: BackgroundRequest, error: ErrorPayload): Back
         active: false,
         error,
       };
+    case 'GET_REGISTRY':
+      return {
+        type: 'GET_REGISTRY_RESPONSE',
+        requestId: request.requestId,
+        ok: false,
+        active: false,
+        language: 'es',
+        context_max_tokens: DEFAULT_CONTEXT_MAX_TOKENS,
+        reserve_ratio: DEFAULT_RESERVE_RATIO,
+        chats: [],
+        folderMode: 'directory',
+        error,
+      };
+    case 'GET_CHAT_MESSAGES':
+      return {
+        type: 'GET_CHAT_MESSAGES_RESPONSE',
+        requestId: request.requestId,
+        ok: false,
+        error,
+      };
   }
 }
 
-/** Exposed for tests and for future Phase 2 messages. */
+/** Exposed for tests and for the popup / HUD messages. */
 export {
   clearDirectoryHandle,
+  handleGetChatMessages,
+  handleGetRegistry,
   handleGetState,
   handleInitFolder,
+  handleReadChat,
   handleSaveChat,
   handleScanHeaders,
   handleSetActive,
